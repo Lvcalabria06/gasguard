@@ -121,3 +121,21 @@ Login/cadastro usam Better Auth com `better-sqlite3` em `web/.data/auth.sqlite`.
 
 Em 2026-11-16, os professores confirmaram que a comunicação por **Wi-Fi + MQTT** pode ficar para uma etapa posterior. Até lá, a placa envia as leituras pela **USB (Serial)** e o filtro do Monitor Serial grava o `daily-report.csv` ([D3](#d3-a-placa-grava-o-csv-por-meio-de-um-filtro-do-monitor-serial-do-platformio)).
 **Por quê:** o fluxo atual já atende ao check point de ponta a ponta; o MQTT só troca a **entrada** dos dados (um coletor grava o mesmo CSV), sem mudar o back-end nem o dashboard.
+
+## D23. Wi-Fi + MQTT: a placa publica, um coletor grava o mesmo CSV
+
+**Substitui** o adiamento de [D22](#d22-wi-fi--mqtt-fica-para-depois-do-check-point). Só a **entrada** dos dados muda; o `web/` e o [contrato do CSV](csv-contract.md) não mudam.
+
+```
+ESP32 ──Wi-Fi──► Mosquitto (no PC) ──► hardware/mqtt/coletor_mqtt.py ──► ./daily-report.csv ──► web/
+```
+
+- **Firmware:** a rede roda numa **task FreeRTOS própria** (`src/rede_mqtt.cpp`, core 0). O `loop()` só entrega a linha a uma fila de 1 posição (`xQueueOverwrite`, nunca bloqueia). Wi-Fi ou broker fora do ar **não atrasam** o alarme local; a task reconecta sozinha. A lógica de risco e os pinos não mudam.
+- **Payload:** a **mesma** linha `CSV,<15 campos>` que vai para a USB, no tópico `gasguard/<local>/leituras` (QoS 0, 1 por segundo). Status em `gasguard/<local>/status`: `online` ao conectar e `offline` pelo LWT, os dois retidos.
+- **Coletor:** Python + `paho-mqtt`. Reaproveita a validação e a gravação do filtro do Monitor Serial (uma regra só): hora do PC, origem `placa`, rotação diária, no máximo 1 linha/s.
+- **USB continua** como reserva ([D3](#d3-a-placa-grava-o-csv-por-meio-de-um-filtro-do-monitor-serial-do-platformio)). Com o Monitor aberto **e** o coletor rodando, quem gravar primeiro fica com o segundo; o outro vê a `hora` na última linha do arquivo e descarta.
+- **Credenciais** em `hardware/include/segredos.h`, fora do Git (o repositório é público). **Sem esse arquivo, o firmware compila sem Wi-Fi/MQTT** e funciona como antes, só pela USB.
+- **Broker:** Mosquitto no mesmo PC do web (`hardware/mqtt/mosquitto.conf`, porta 1883, sem senha, só na rede local), como sugere o enunciado. Tudo continua local ([D8](#d8-o-web-roda-local-no-mesmo-computador-do-csv)).
+
+**Por quê:** cumpre o requisito "Wi-Fi + MQTT" da disciplina sem tocar no web (D19) nem nas regras de risco, e mantém o plano B pela USB para a apresentação. A task + fila também é o primeiro passo do firmware em tarefas FreeRTOS.
+**Alternativas descartadas:** (1) o web assinar o MQTT direto, que mexeria em `services/report`, no SSE e nos testes; (2) rede dentro do `loop()`, que arriscaria travar o alarme numa reconexão; (3) broker na nuvem, que exigiria colocar o web online também.

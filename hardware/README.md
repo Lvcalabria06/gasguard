@@ -16,6 +16,7 @@ Sistema embarcado com **ESP32** que monitora a cozinha e classifica o **risco de
 - [Como o firmware funciona](#como-o-firmware-funciona)
 - [Níveis de risco](#níveis-de-risco)
 - [Como rodar o projeto](#como-rodar-o-projeto)
+- [Wi-Fi + MQTT (sem cabo de dados)](#wi-fi--mqtt-sem-cabo-de-dados)
 - [Como testar](#como-testar)
 - [Ajustes no código](#ajustes-no-código)
 - [Problemas comuns](#problemas-comuns)
@@ -181,6 +182,8 @@ Ao voltar ao normal, ele informa quanto tempo durou a situação. A cada 2 segun
 
 A cada 1 s o firmware também imprime uma linha `CSV,...` (formato em [`docs/csv-contract.md`](../docs/csv-contract.md)). Com o Monitor Serial do PlatformIO aberto, o filtro [`monitor/filter_gasguard.py`](monitor/filter_gasguard.py) (ativado no `platformio.ini`) grava essas linhas no `daily-report.csv` da raiz, e o app web mostra tudo ao vivo. Nada muda no uso: é só abrir o Monitor. Não rode o simulador ao mesmo tempo.
 
+Com o Wi-Fi configurado, a mesma linha também é publicada por **MQTT** e um coletor grava o mesmo CSV, sem cabo de dados. Veja [Wi-Fi + MQTT](#wi-fi--mqtt-sem-cabo-de-dados). Os dois caminhos podem ficar ligados juntos: cada segundo é gravado uma vez só.
+
 ---
 
 ## Como rodar o projeto
@@ -215,9 +218,69 @@ monitor_speed = 115200
 lib_deps =
     adafruit/DHT sensor library
     adafruit/Adafruit Unified Sensor
+    knolleary/PubSubClient@^2.8
 ```
 
 > Não fixe `upload_port` ou `monitor_port` no `platformio.ini`: a porta COM muda de computador para computador. Sem essas linhas, o PlatformIO detecta a porta sozinho.
+
+---
+
+## Wi-Fi + MQTT (sem cabo de dados)
+
+Com o Wi-Fi configurado, a placa publica a cada 1 s a mesma linha `CSV,...` da USB no tópico `gasguard/cozinha/leituras`. Um **broker** no PC (Mosquitto) recebe a linha, e o **coletor** [`mqtt/coletor_mqtt.py`](mqtt/coletor_mqtt.py) grava o `daily-report.csv`. O app web não muda nada. Decisão e detalhes: [D23](../docs/decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv).
+
+```
+ESP32 ──Wi-Fi──► Mosquitto (no PC) ──► coletor_mqtt.py ──► daily-report.csv ──► app web
+```
+
+- A rede roda numa **tarefa FreeRTOS separada** ([`src/rede_mqtt.cpp`](src/rede_mqtt.cpp)). Se o Wi-Fi ou o broker caírem, **o LED, o buzzer e as regras de risco continuam iguais**; a placa só tenta reconectar em segundo plano.
+- A USB continua funcionando como antes: é o plano B se o Wi-Fi falhar.
+- **Sem o arquivo `include/segredos.h`, o firmware compila sem Wi-Fi/MQTT** e funciona só pela USB (o build mostra um aviso).
+
+### Configurar (uma vez)
+
+1. **Instale o Mosquitto** no computador que roda o app web: [mosquitto.org/download](https://mosquitto.org/download/) (no Windows, o instalador `x64`).
+   - No Windows, o instalador cria um **serviço** que ocupa a porta 1883 e só aceita conexões do próprio PC. Pare-o uma vez em um terminal **como administrador**: `net stop mosquitto` (ou em *Serviços → Mosquitto Broker → Parar*, e mude a inicialização para *Manual*).
+   - Prefira o Mosquitto do Windows ao do WSL: por padrão, a ESP32 não alcança o WSL pela rede.
+2. **Instale o coletor** (Python 3.9+), na raiz do repositório: `python -m pip install -r hardware/mqtt/requirements.txt`
+3. **Credenciais:** copie `include/segredos.exemplo.h` para `include/segredos.h` e preencha:
+   - `WIFI_SSID` e `WIFI_SENHA`: rede de **2,4 GHz** (a ESP32 não conecta em 5 GHz);
+   - `MQTT_HOST`: o IP do computador na rede (no Windows: `ipconfig` → *Endereço IPv4*, ex.: `192.168.0.15`).
+   - O `segredos.h` está no `.gitignore`. **Nunca faça commit dele.**
+4. **Upload** do firmware, como sempre.
+
+### Rodar (a cada uso)
+
+Três terminais, na raiz do repositório:
+
+```bash
+# 1. broker (no Windows: "C:\Program Files\mosquitto\mosquitto.exe" -c hardware\mqtt\mosquitto.conf -v)
+mosquitto -c hardware/mqtt/mosquitto.conf -v
+
+# 2. coletor: grava o daily-report.csv
+python hardware/mqtt/coletor_mqtt.py
+
+# 3. app web
+cd web && npm run dev
+```
+
+Ligue a placa em qualquer tomada ou carregador USB. Depois do aquecimento, o coletor mostra `[coletor] placa online` e o dashboard começa a receber as leituras. Na primeira vez, o Windows pergunta se libera o Mosquitto no firewall: **permita em redes privadas**. Se ele não perguntar, libere a porta 1883 (como administrador):
+
+```bash
+netsh advfirewall firewall add rule name="Mosquitto 1883" dir=in action=allow protocol=TCP localport=1883
+```
+
+Com o Monitor Serial aberto, aparecem mensagens `[rede] ...`: `Wi-Fi conectado, IP da placa: ...` e `MQTT conectado em ...`.
+
+**Testar sem a placa:** com o broker e o coletor rodando, publique uma linha à mão. Ela aparece no `daily-report.csv` e no dashboard:
+
+```bash
+mosquitto_pub -h localhost -t gasguard/cozinha/leituras -m "CSV,NORMAL,0,300,290,0,910,900,0,0,26.1,28.1,0,1,0,0"
+```
+
+No Windows, o `mosquitto_pub` fica em `C:\Program Files\mosquitto\mosquitto_pub.exe`.
+
+Testes automáticos do coletor: `python -m unittest discover -s hardware/mqtt/tests` na raiz. O de ponta a ponta usa o Mosquitto se ele estiver no PATH; senão é pulado.
 
 ---
 
@@ -274,6 +337,10 @@ Os limites dos MQ são **experimentais**, calibrados na maquete. Eles não corre
 | PIR detecta movimento sozinho | Sensibilidade alta, sensor vendo a sala, ou calor dos MQ. Ajuste os potenciômetros para o mínimo e afaste-o dos MQ |
 | Caracteres estranhos (`����`) no Monitor | Ruído no cabo USB ou queda de tensão. Troque o cabo ou use fonte 5 V externa |
 | Cores do LED invertidas | LED de ânodo comum: mude `ANODO_COMUM` para `true` |
+| `[rede] ainda sem Wi-Fi` repetindo | SSID ou senha errados no `segredos.h`, ou rede de 5 GHz |
+| `[rede] broker ... nao respondeu` | Mosquitto parado, `MQTT_HOST` errado (o IP do PC mudou?) ou porta 1883 bloqueada no firewall |
+| Coletor diz `placa online`, mas o CSV não cresce | `--local` do coletor diferente do `MQTT_LOCAL` do `segredos.h` |
+| `Address already in use` ao iniciar o Mosquitto | O serviço do Mosquitto do Windows já está rodando: `net stop mosquitto` como administrador |
 
 ---
 
@@ -291,11 +358,11 @@ Os limites dos MQ são **experimentais**, calibrados na maquete. Eles não corre
 
 ## Próximas etapas
 
-- [ ] **Registro em CSV** das leituras em tempo real (linha `CSV,...` no firmware + filtro do Monitor Serial).
+- [x] **Registro em CSV** das leituras em tempo real (linha `CSV,...` no firmware + filtro do Monitor Serial).
 - [x] **App web** mobile-first com as métricas em tempo real, login e **e-mail** nos casos críticos (em [`web/`](../web/)).
 - [x] **Simulador** de cenários para demonstração sem gás nem fogo ([`mock-daily-report.js`](../mock-daily-report.js)).
-- [ ] Envio de telemetria por **Wi-Fi + MQTT**.
-- [ ] Firmware organizado em tarefas **FreeRTOS**.
+- [x] Envio de telemetria por **Wi-Fi + MQTT** (a rede já roda numa tarefa FreeRTOS própria).
+- [ ] Restante do firmware organizado em tarefas **FreeRTOS**.
 
 O formato do CSV e o que falta no firmware estão em [`docs/csv-contract.md`](../docs/csv-contract.md). As próximas etapas estão em [`docs/roadmap.md`](../docs/roadmap.md).
 
@@ -307,8 +374,14 @@ O formato do CSV e o que falta no firmware estão em [`docs/csv-contract.md`](..
 hardware/
 ├── platformio.ini      # Configuração da placa e das bibliotecas
 ├── src/
-│   └── main.cpp        # Firmware do GasGuard
-├── include/ lib/ test/ # Pastas padrão do PlatformIO
+│   ├── main.cpp        # Firmware do GasGuard
+│   └── rede_mqtt.cpp   # Wi-Fi + MQTT numa tarefa FreeRTOS
+├── include/
+│   ├── rede_mqtt.h
+│   └── segredos.exemplo.h  # modelo do segredos.h (Wi-Fi e broker; fora do Git)
+├── monitor/            # filtro do Monitor Serial (USB → CSV) e testes
+├── mqtt/               # coletor MQTT → CSV, mosquitto.conf e testes
+├── lib/ test/          # Pastas padrão do PlatformIO
 └── README.md           # Este arquivo
 ```
 

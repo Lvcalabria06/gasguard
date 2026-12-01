@@ -45,7 +45,16 @@ Contrato: [csv-contract.md → Lado do hardware](csv-contract.md#lado-do-hardwar
 - [x] Envio gratuito (Gmail SMTP com senha de app) ao entrar em CRITICO, com intervalo anti-repetição.
 - [x] Selo `[SIMULAÇÃO]` no assunto quando a origem for o mock.
 
+## Etapa 6: Wi-Fi + MQTT (branch `feat/mqtt`)
+
+Plano: [`2026-12-01-mqtt.md`](superpowers/plans/2026-12-01-mqtt.md) · Decisão: [D23](decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv)
+
+- [x] Firmware: Wi-Fi + MQTT numa task FreeRTOS própria (`src/rede_mqtt.cpp`), com fila e LWT; sem `segredos.h` funciona só pela USB, como antes.
+- [x] Coletor `hardware/mqtt/coletor_mqtt.py` grava o mesmo CSV (reaproveita o filtro); `mosquitto.conf` para a rede local.
+- [x] USB + MQTT ao mesmo tempo não duplicam linhas (descarte pela `hora` da última linha).
+- [x] Testes do coletor, inclusive ponta a ponta com Mosquitto de verdade; firmware compilado e linkado (com e sem `segredos.h`) no núcleo arduino-esp32 2.0.17.
+- [ ] Testar na placa real: Wi-Fi, leituras no dashboard sem cabo de dados, queda e volta do Wi-Fi e do broker sem afetar o alarme.
+
 ## Futuro (requisitos da disciplina)
 
-- [ ] Wi-Fi + MQTT: a placa publica a telemetria, e um coletor grava o mesmo CSV. Só a **entrada** muda; o web não muda.
-- [ ] Firmware reorganizado em tarefas FreeRTOS.
+- [ ] Firmware reorganizado em tarefas FreeRTOS (a rede já roda numa task própria desde a Etapa 6).

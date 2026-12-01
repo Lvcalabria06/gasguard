@@ -20,6 +20,7 @@ Protótipo acadêmico (Sistemas Embarcados, CESAR School 2026). Uma ESP32 com se
 
 ```
 hardware/              projeto PlatformIO (firmware C++ da ESP32), em português
+hardware/mqtt/         coletor MQTT → daily-report.csv (Python + paho-mqtt) e mosquitto.conf
 web/                   Next.js 16 + TypeScript + Tailwind + shadcn/ui, código em inglês
 mock-daily-report.js   simulador: grava o CSV a cada 1 s (Node puro)
 daily-report.csv       gerado em execução, nunca versionado
@@ -32,6 +33,7 @@ docs/                  decisões, contrato, roadmap, specs e planos do Superpowe
   - documentação e textos da interface em **pt-BR**;
   - código do `web/` e do mock em **inglês**;
   - o firmware continua em **português**.
+- **MQTT** ([D23](docs/decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv)): a placa publica a mesma linha `CSV,...` da USB em `gasguard/<local>/leituras`; o coletor reaproveita o filtro e grava o mesmo CSV. O web não sabe de MQTT. Credenciais em `hardware/include/segredos.h`, **nunca versionado** (só o `segredos.exemplo.h`).
 - **Hardware e web são desacoplados:** a única interseção é o `daily-report.csv` da raiz. O `web/` nunca importa, lê ou executa nada de `hardware/`, e vice-versa. O web tem que funcionar sem a placa (mock ou "sem dados"), e a placa sem o web.
 - **CSV em português:** no web, **somente** `web/src/services/report/` conhece as colunas em português (`nivel`, `fogao`...). O resto usa os tipos de `web/src/types/`.
 - **O nível de risco vem do firmware.** O web não recalcula regras de risco.
@@ -49,11 +51,14 @@ docs/                  decisões, contrato, roadmap, specs e planos do Superpowe
 - **Firmware:**
   - não altere a lógica de risco nem os pinos sem pedido explícito;
   - não use a pasta `hardware/data/`, que o PlatformIO reserva para o sistema de arquivos da placa;
+  - a rede (Wi-Fi + MQTT) fica em `src/rede_mqtt.cpp`, numa task FreeRTOS: nunca chame rede de dentro do `loop()` nem faça o alarme depender dela;
+  - sem `segredos.h` o firmware tem que continuar compilando e funcionando só pela USB;
   - não fixe `upload_port` nem `monitor_port`.
 - **Workflow:** os planos ficam em `docs/superpowers/plans/` e as specs em `docs/superpowers/specs/` (plugin Superpowers). Uma etapa do roadmap corresponde a um plano e a uma branch.
 - **Testes antes de declarar pronto:**
   - mock: `node --test mock-daily-report.test.js` na raiz;
   - filtro do Monitor Serial: `python -m unittest discover -s hardware/monitor/tests` na raiz;
+  - coletor MQTT: `python -m unittest discover -s hardware/mqtt/tests` na raiz (ponta a ponta só com `mosquitto` no PATH);
   - web: `npm test`, `npm run lint` e `npm run build` em `web/`.
 
 ## Comandos
@@ -75,4 +80,10 @@ npm run lint
 npm run build
 
 # Firmware: abra gasguard.code-workspace no VS Code e use Upload / Monitor do PlatformIO
+
+# Wi-Fi + MQTT (na raiz; passo a passo em hardware/README.md)
+python -m pip install -r hardware/mqtt/requirements.txt
+mosquitto -c hardware/mqtt/mosquitto.conf -v
+python hardware/mqtt/coletor_mqtt.py            # --host, --porta, --local (padrão: cozinha)
+python -m unittest discover -s hardware/mqtt/tests
 ```

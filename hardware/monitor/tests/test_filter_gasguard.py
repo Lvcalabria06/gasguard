@@ -85,6 +85,25 @@ class FilterTest(unittest.TestCase):
         self.csv.feed(BOARD_LINE.replace(",42", ",43") + "\n")
         self.assertTrue(self.content().endswith("14:32:09,placa,CRITICO,1,1120,290,2,1350,900,1,1,29.1,28.4,1,0,1,43\n"))
 
+    def test_usb_and_mqtt_together_write_each_second_only_once(self):
+        # Monitor Serial aberto + coletor MQTT: dois gravadores, a mesma leitura.
+        other = fg.GasGuardCsv(self.path, now=self.clock)
+        self.csv.feed(BOARD_LINE + "\n")
+        other.write(BOARD_LINE.split(",")[1:])
+        self.assertEqual(self.content(), PREAMBLE + CSV_ROW + "\n")
+        self.clock.moment = datetime(2026, 11, 10, 14, 32, 9)
+        other.write(BOARD_LINE.split(",")[1:])
+        self.csv.feed(BOARD_LINE + "\n")
+        self.assertEqual(self.content().count("\n"), 4)
+        self.assertTrue(self.content().endswith("\n14:32:09,placa," + BOARD_LINE[4:] + "\n"))
+
+    def test_last_written_hora_reads_only_complete_data_lines(self):
+        self.assertIsNone(fg.last_written_hora(self.path))  # não existe
+        self.path.write_text(PREAMBLE, encoding="utf-8")
+        self.assertIsNone(fg.last_written_hora(self.path))  # só cabeçalho
+        self.path.write_text(PREAMBLE + CSV_ROW + "\n", encoding="utf-8")
+        self.assertEqual(fg.last_written_hora(self.path), "14:32:08")
+
     def test_rolls_over_at_midnight(self):
         self.clock.moment = datetime(2026, 11, 10, 23, 59, 59)
         self.csv.feed(BOARD_LINE + "\n")

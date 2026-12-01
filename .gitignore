@@ -17,6 +17,7 @@ daily-report.csv
 
 # Segredos e sistema
 .env
+hardware/include/segredos.h
 .DS_Store
 
 # Orca git worktrees

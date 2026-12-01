@@ -29,7 +29,7 @@ hora,origem,nivel,cenario,mq6,mq6_base,mq6_nivel,mq2,mq2_base,mq2_nivel,chama,te
 - Codificação **UTF-8 sem BOM**, quebra de linha **`\n`** (LF), sem aspas e sem espaços.
 - Cada linha de dados termina com `\n` e é gravada com **uma única** operação de append. Assim, quem lê nunca encontra meia linha seguida de outra.
 - Cadência: **1 linha por segundo, no máximo** ([D18](decisions.md#d18-no-máximo-1-linha-por-segundo-no-csv)). Assim a `hora` identifica cada linha do dia.
-- **Um produtor por vez:** não rode o mock com a placa gravando ao mesmo tempo.
+- **Um produtor por vez:** não rode o mock com a placa gravando ao mesmo tempo. A exceção é a própria placa por dois caminhos (USB + MQTT): o filtro e o coletor descartam a linha cuja `hora` já é a da última linha do arquivo ([D23](decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv)).
 
 ### Troca diária (rotação)
 
@@ -118,5 +118,21 @@ CSV,<nivel>,<cenario>,<mq6>,<mq6_base>,<mq6_nivel>,<mq2>,<mq2_base>,<mq2_nivel>,
 - O caminho do CSV é calculado a partir do próprio arquivo do filtro: `Path(__file__).resolve().parents[2] / "daily-report.csv"`.
 - Erro de escrita no arquivo não derruba o monitor: o filtro imprime um aviso e segue.
 - Duas linhas da placa no mesmo segundo do computador (atraso na USB): fica só a primeira, para respeitar "no máximo 1 linha por segundo".
+- Antes do append, o filtro lê a `hora` da última linha do arquivo (só o fim do arquivo). Se for a do segundo atual, alguém (o coletor MQTT) já gravou esta leitura: descarta.
 - Testes (sem placa nem PlatformIO): `python -m unittest discover -s hardware/monitor/tests` na raiz.
 - **No Windows**, abra o arquivo com `open(caminho, "a", encoding="utf-8", newline="")`. Sem `newline=""`, o Python troca cada `\n` por `\r\n`.
+
+### Coletor MQTT (Wi-Fi)
+
+Decisão: [D23](decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv). A placa publica a **mesma** linha que imprime na USB; o coletor grava o CSV com as **mesmas** regras do filtro.
+
+| Tópico | Payload | QoS / retido | Quem publica |
+|---|---|---|---|
+| `gasguard/<local>/leituras` | `CSV,<15 campos>` (igual à USB, sem `\n`) | 0 / não | placa, a cada 1 s |
+| `gasguard/<local>/status` | `online` ou `offline` | 1 / sim | placa ao conectar; o broker publica `offline` (LWT) se a placa sumir |
+
+- `<local>` vem de `MQTT_LOCAL` no `hardware/include/segredos.h` (padrão `cozinha`) e do `--local` do coletor. Os dois precisam ser iguais.
+- Arquivo: `hardware/mqtt/coletor_mqtt.py`. Ele importa `parse_board_line()` e `GasGuardCsv` do filtro (`hardware/monitor/filter_gasguard.py`): validação, hora do PC, origem `placa`, rotação e append são o mesmo código.
+- Payload fora do formato é descartado e avisado no terminal (as 3 primeiras vezes e depois a cada 100).
+- O coletor reconecta sozinho se o broker cair. Placa sem Wi-Fi: nenhuma linha chega, e o web mostra **sem dados** depois de 5 s, como já acontece.
+- Testes: `python -m unittest discover -s hardware/mqtt/tests` na raiz (o de ponta a ponta só roda com o `mosquitto` no PATH e o `paho-mqtt` instalado; senão é pulado).

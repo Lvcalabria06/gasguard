@@ -5,10 +5,14 @@
 ```
 ┌──────────────────────────── PRODUÇÃO ────────────────────────────┐
 │ hardware/ (ESP32, firmware C++)                                  │
-│   Serial USB 115200: logs legíveis + linhas "CSV,..."            │
+│   Wi-Fi + MQTT (task FreeRTOS): "CSV,..." em gasguard/<local>/…  │
 │        │                                                         │
 │        ▼                                                         │
-│ Monitor Serial do PlatformIO + hardware/monitor/filter_gasguard.py│──┐
+│ Mosquitto (no PC) ──► hardware/mqtt/coletor_mqtt.py              │──┐
+│                                                                  │  │
+│   Serial USB 115200 (reserva): logs legíveis + linhas "CSV,..."  │  │
+│        ▼                                                         │  │
+│ Monitor Serial do PlatformIO + hardware/monitor/filter_gasguard.py│──┤
 └──────────────────────────────────────────────────────────────────┘  │
                                                                       ├──► ./daily-report.csv
 ┌───────────────────────────── TESTE ──────────────────────────────┐  │      (raiz, no máximo 1 linha/s,
@@ -31,6 +35,7 @@
 ```
 
 - **Hardware e web são desacoplados** ([D19](decisions.md#d19-hardware-e-web-são-desacoplados-a-única-interseção-é-o-daily-reportcsv-da-raiz)). A única interseção é o `daily-report.csv` da raiz: nenhum dos dois importa, lê ou executa nada do outro. O web roda sem a placa, e a placa roda sem o web.
+- **A placa chega por Wi-Fi + MQTT ou pela USB** ([D23](decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv)). Os dois caminhos gravam o mesmo CSV com o mesmo código (o coletor reaproveita o filtro) e podem rodar juntos sem duplicar linhas. A rede roda numa task FreeRTOS própria: sem Wi-Fi ou sem broker, o alarme local (LED e buzzer) segue igual.
 - **O hardware e o mock são intercambiáveis.** Os dois escrevem o mesmo arquivo, no mesmo formato ([csv-contract.md](csv-contract.md)). O web não sabe quem está escrevendo, só lê a coluna `origem`.
 - **O nível de risco é do firmware.** O web exibe `nivel` e `cenario`, mas não recalcula regras.
 - **Tudo roda local.** O web lê um arquivo do disco, então não há deploy em nuvem. O celular acessa pela mesma rede Wi-Fi.
@@ -113,6 +118,7 @@ Visual clean e moderno, com modo claro e escuro do sistema. **Evento** = mudanç
 | Mock | Node puro (CommonJS, sem dependências), testado com `node --test` |
 | Firmware | C++/Arduino no PlatformIO (`esp32dev`) |
 | Filtro do monitor | Python, executado pelo próprio PlatformIO |
+| MQTT | Firmware: PubSubClient numa task FreeRTOS · Broker: Mosquitto local · Coletor: Python + `paho-mqtt` |
 | Node | ≥ 22.12, recomendado 24 LTS (exigência do Vitest 5 e do `cn` do shadcn; o mock sozinho roda em ≥ 20.9) |
 | Gerenciador | npm |
 
@@ -145,9 +151,12 @@ gasguard/
 │   ├── platformio.ini
 │   ├── README.md                # ligações, testes físicos e ajustes do firmware
 │   ├── src/main.cpp
+│   ├── src/rede_mqtt.cpp        # Wi-Fi + MQTT numa task FreeRTOS (cabeçalho em include/rede_mqtt.h)
+│   ├── include/segredos.exemplo.h   # modelo; o segredos.h (Wi-Fi/broker) fica fora do Git
 │   ├── include/ lib/ test/      # pastas padrão do PlatformIO
 │   ├── .vscode/extensions.json
-│   └── monitor/filter_gasguard.py   # grava o CSV a partir do Serial (testes em monitor/tests/)
+│   ├── monitor/filter_gasguard.py   # grava o CSV a partir do Serial (testes em monitor/tests/)
+│   └── mqtt/                    # coletor_mqtt.py (MQTT → CSV), mosquitto.conf, requirements.txt, tests/
 └── web/                         # projeto Next.js
     ├── AGENTS.md                # gerado pelo create-next-app (regras do Next)
     ├── package.json

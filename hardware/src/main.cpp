@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <DHT.h>   // Biblioteca "DHT sensor library" (Adafruit)
+#include "rede_mqtt.h"  // Wi-Fi + MQTT numa task própria (src/rede_mqtt.cpp)
 
 // =====================================================================
 //  GASGUARD - simulação de cenários de risco
@@ -267,21 +268,25 @@ const char* nomeNivelCsv(Nivel n) {
   return n == ALTO ? "ALTO" : nomeNivel(n);
 }
 
-// Linha lida pelo filtro do Monitor Serial (hardware/monitor/filter_gasguard.py), que grava
-// o daily-report.csv. Formato em docs/csv-contract.md: prefixo CSV + 15 campos. O filtro
-// acrescenta hora e origem. Só imprime estado: não muda nenhuma regra de risco.
+// Linha lida pelo filtro do Monitor Serial (hardware/monitor/filter_gasguard.py) e publicada
+// no MQTT (src/rede_mqtt.cpp); quem recebe grava o daily-report.csv. Formato em
+// docs/csv-contract.md: prefixo CSV + 15 campos. Quem grava acrescenta hora e origem.
+// Só imprime estado: não muda nenhuma regra de risco.
 void imprimeLinhaCsv(const Cenario& c) {
   char temp[12] = "";        // vazio quando a leitura do DHT11 é inválida
   char tempLimite[12] = "";  // vazio enquanto não há temperatura ambiente
   if (!erroTemp && !isnan(tempAtual)) snprintf(temp, sizeof(temp), "%.1f", tempAtual);
   if (!isnan(limite)) snprintf(tempLimite, sizeof(tempLimite), "%.1f", limite);
-  Serial.printf("CSV,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%d,%d,%d,%lu\n",
-                nomeNivelCsv(c.nivel), c.id,
-                valorMQ6, baseMQ6, nivelMQ6,
-                valorMQ2, baseMQ2, nivelMQ2,
-                chama ? 1 : 0, temp, tempLimite, tempAlta ? 1 : 0,
-                movimento ? 1 : 0, fogaoLigado ? 1 : 0,
-                tempoSemMovimento / 1000);
+  char linha[128];
+  snprintf(linha, sizeof(linha), "CSV,%s,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s,%d,%d,%d,%lu",
+           nomeNivelCsv(c.nivel), c.id,
+           valorMQ6, baseMQ6, nivelMQ6,
+           valorMQ2, baseMQ2, nivelMQ2,
+           chama ? 1 : 0, temp, tempLimite, tempAlta ? 1 : 0,
+           movimento ? 1 : 0, fogaoLigado ? 1 : 0,
+           tempoSemMovimento / 1000);
+  Serial.printf("%s\n", linha);  // uma escrita só: a linha nunca sai cortada na USB
+  publicaLinhaMqtt(linha);       // não bloqueia; sem segredos.h não faz nada
 }
 
 String resumoLeituras() {
@@ -366,6 +371,8 @@ void setup() {
   delay(1000);
   Serial.println();
   Serial.println("=== GASGUARD: simulacao de cenarios de risco ===");
+  // Wi-Fi e MQTT conectam em paralelo, durante o aquecimento, numa task própria (core 0).
+  iniciaRedeMqtt();
 
   pinMode(vermelho, OUTPUT);
   pinMode(verde, OUTPUT);

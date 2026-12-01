@@ -7,12 +7,12 @@ Monitoramento de **vazamento de gás (GLP) e risco de incêndio** na cozinha: um
 ## Como funciona
 
 ```
-hardware/ (ESP32) ──Serial──► Monitor do PlatformIO + filtro ─┐
-                                                              ├─► daily-report.csv ──► web/ (Next.js) ──► navegador / celular
+hardware/ (ESP32) ──Wi-Fi──► Mosquitto ──► coletor MQTT ──────┐
+hardware/ (ESP32) ──USB───► Monitor do PlatformIO + filtro ───┼─► daily-report.csv ──► web/ (Next.js) ──► navegador / celular
 mock-daily-report.js (simulador, para testes) ────────────────┘
 ```
 
-- A placa (ou o simulador) grava **1 linha por segundo** em `daily-report.csv`.
+- A placa (pelo **Wi-Fi + MQTT** ou pela USB) ou o simulador grava **1 linha por segundo** em `daily-report.csv`.
 - O app web lê o arquivo e atualiza a tela ao vivo.
 - Detalhes em [`docs/architecture.md`](docs/architecture.md).
 
@@ -47,7 +47,16 @@ npm run dev
 
 Abra `http://localhost:3000`, ou `http://<IP-do-computador>:3000` no celular, na mesma rede Wi-Fi.
 
-**Com a placa:** abra `gasguard.code-workspace` no VS Code, faça o Upload do firmware e abra o Monitor Serial do PlatformIO. Com o Monitor aberto, o filtro `hardware/monitor/filter_gasguard.py` grava o `daily-report.csv` e o app mostra os dados da placa (sem o selo SIMULAÇÃO). Não rode o simulador ao mesmo tempo.
+**Com a placa, pelo Wi-Fi (MQTT):** configure uma vez o Mosquitto, o coletor e o `hardware/include/segredos.h` (passo a passo no [README do hardware](hardware/README.md#wi-fi--mqtt-sem-cabo-de-dados)). Depois, na raiz:
+
+```bash
+mosquitto -c hardware/mqtt/mosquitto.conf -v     # broker
+python hardware/mqtt/coletor_mqtt.py             # grava o daily-report.csv
+```
+
+A placa pode ficar em qualquer tomada; o app mostra os dados dela (sem o selo SIMULAÇÃO).
+
+**Com a placa, pela USB:** abra `gasguard.code-workspace` no VS Code, faça o Upload do firmware e abra o Monitor Serial do PlatformIO. Com o Monitor aberto, o filtro `hardware/monitor/filter_gasguard.py` grava o `daily-report.csv`. USB e Wi-Fi podem ficar ligados juntos, sem duplicar linhas. Não rode o simulador com a placa ao mesmo tempo.
 
 ## Documentação
 

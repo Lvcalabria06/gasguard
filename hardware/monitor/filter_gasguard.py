@@ -57,6 +57,22 @@ def ensure_daily_file(path, date):
     return True
 
 
+LAST_HORA = re.compile(r"^(\d\d:\d\d:\d\d),")
+
+
+def last_written_hora(path):
+    """A `hora` da última linha de dados do arquivo, ou None. Lê só o fim do arquivo."""
+    try:
+        with open(path, "rb") as file:
+            file.seek(0, 2)
+            file.seek(max(0, file.tell() - 512))
+            tail = file.read().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
+    match = LAST_HORA.match(tail.rstrip("\r\n").rsplit("\n", 1)[-1])
+    return match.group(1) if match else None
+
+
 class GasGuardCsv:
     """Monta as linhas do CSV a partir do texto da Serial. Sem PlatformIO: testável."""
 
@@ -85,6 +101,11 @@ class GasGuardCsv:
             return
         try:
             ensure_daily_file(self.path, moment.strftime("%Y-%m-%d"))
+            # USB e MQTT ao mesmo tempo (Monitor aberto + coletor rodando): os dois recebem a
+            # mesma leitura. Quem chegar primeiro grava; o outro vê a hora no arquivo e descarta.
+            if last_written_hora(self.path) == hora:
+                self.last_hora = hora
+                return
             # Uma única escrita por linha, sempre com LF (newline="" evita \r\n no Windows).
             with open(self.path, "a", encoding="utf-8", newline="") as file:
                 file.write(",".join([hora, "placa", *fields]) + "\n")

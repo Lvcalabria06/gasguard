@@ -57,4 +57,4 @@ Código: [`hardware/src/main.cpp`](../hardware/src/main.cpp) (C++/Arduino, Platf
 
 - Disciplina: Sistemas Embarcados, CESAR School, 2026.
 - Equipe: Bernardo Heuer, Lucas Calabria, Joao Pedro, Maria Julia Dantas, Maria Luiza Dantas.
-- O requisito oficial da disciplina inclui **Wi-Fi + MQTT**. Esta fase usa a Serial USB, e o MQTT é uma etapa futura que só troca a **entrada** dos dados (ver [roadmap](roadmap.md)).
+- O requisito oficial da disciplina inclui **Wi-Fi + MQTT**. A placa publica as leituras por MQTT e um coletor grava o mesmo CSV; a Serial USB continua como reserva. Só a **entrada** dos dados mudou: o web é o mesmo ([D23](decisions.md#d23-wi-fi--mqtt-a-placa-publica-um-coletor-grava-o-mesmo-csv)).
