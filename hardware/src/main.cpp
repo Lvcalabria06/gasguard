@@ -10,17 +10,19 @@
 // =====================================================================
 
 // ===== Pinos =====
-const int vermelho    = 21;   // LED RGB - vermelho
-const int verde       = 22;   // LED RGB - verde
-const int azul        = 23;   // LED RGB - azul
-const int buzzer      = 4;
-const int pinoDHT     = 13;   // OUT do sensor de temperatura
-const int pinoPIR     = 14;   // OUT do sensor de movimento PIR
-const int pinoChamaDO = 27;   // DO do sensor de chama
-const int ledChama    = 26;   // LED extra que acende quando há chama
-const int pinoMQ2     = 34;   // AO do MQ-2, PASSANDO PELO DIVISOR (10k + 10k + 10k)
-const int pinoMQ6     = 35;   // AO do MQ-6, PASSANDO PELO DIVISOR (10k + 10k + 10k)
-const int pinoBotao   = 33;   // botão do fogão (outro lado no GND)
+const int vermelho    = 33;   // D33 - LED RGB vermelho (antes D21)
+const int verde       = 25;   // D25 - LED RGB verde    (antes D22)
+const int azul        = 26;   // D26 - LED RGB azul     (antes D23)
+const int buzzer      = 19;   // D19 - buzzer           (antes D4)
+const int pinoDHT     = 4;    // D4  - OUT do sensor de temperatura (antes D13)
+const int pinoPIR     = 14;   // D14 - OUT do sensor de movimento PIR (sem mudança)
+const int pinoChamaDO = 15;   // D15 - DO do sensor de chama (antes D27)
+const int ledChama    = 5;    // D5  - LED que acende quando há chama (antes D26)
+const int pinoMQ2     = 34;   // D34 - AO do MQ-2, PASSANDO PELO DIVISOR (sem mudança)
+const int pinoMQ6     = 13;   // D13 - AO do MQ-6, PASSANDO PELO DIVISOR (antes D35)
+                              //       ATENÇÃO: D13 é ADC2 e deixa de ler quando o Wi-Fi estiver ligado
+const int pinoBotao   = 32;   // D32 - botão do fogão, outro lado no GND
+                              //       (antes D33, que agora é o vermelho do LED RGB)
 
 #define TIPO_DHT DHT11       // confirmado pelo diagnóstico: o sensor responde como DHT11
 
@@ -44,6 +46,11 @@ const unsigned long TEMPO_FOGAO_SEM_CHAMA = 10000;  // ms de fogão ligado sem c
 // Supervisão do fogão (tempos curtos para a demonstração; numa casa real seriam minutos)
 const unsigned long TEMPO_AUSENCIA_AVISO  = 30000;  // fogão ligado sem movimento: "possível ausência"
 const unsigned long TEMPO_AUSENCIA_ALERTA = 60000;  // fogão ligado sem movimento: "ausência persistente"
+
+// Saída no Monitor Serial
+const bool MOSTRAR_TABELA = true;   // tabela legível com o valor de cada sensor (a cada 2 s)
+const bool MOSTRAR_CSV    = true;   // linhas "CSV,..." para o filtro que grava o daily-report.csv
+                                    // (o app web depende delas: deixe true)
 // ===================
 
 // ===== Níveis de risco e cenários =====
@@ -137,6 +144,17 @@ void corDaCausa(CorCausa c, bool aceso) {
 bool lerChama() {
   int v = digitalRead(pinoChamaDO);
   return CHAMA_ATIVA_EM_LOW ? (v == LOW) : (v == HIGH);
+}
+
+// Espera `ms` milissegundos lendo o sensor de chama a cada 10 ms (usado na calibração).
+// Devolve em quantas amostras ele indicou chama.
+int esperaContandoChama(unsigned long ms) {
+  int ativas = 0;
+  for (unsigned long i = 0; i < ms / 10; i++) {
+    if (lerChama()) ativas++;
+    delay(10);
+  }
+  return ativas;
 }
 
 bool tempValida(float t) {
@@ -289,6 +307,36 @@ void imprimeLinhaCsv(const Cenario& c) {
   publicaLinhaMqtt(linha);       // não bloqueia; sem segredos.h não faz nada
 }
 
+// Tabela legível: uma linha por leitura, com cabeçalho repetido a cada 15 linhas.
+void imprimeTabela(const Cenario& c) {
+  static int linhas = 0;
+  if (linhas % 15 == 0) {
+    Serial.println();
+    Serial.println("+------------+----------------------+----------------------+-------+---------------+-----------+----------+");
+    Serial.println("| NIVEL      | MQ-6 GLP             | MQ-2 GASES/FUMACA    | CHAMA | TEMPERATURA   | FOGAO     | MOVIMEN. |");
+    Serial.println("|            | valor  base  dif     | valor  base  dif     |       | atual  limite |           |          |");
+    Serial.println("+------------+----------------------+----------------------+-------+---------------+-----------+----------+");
+  }
+  linhas++;
+
+  char temp[8], lim[8], mov[20];
+  if (erroTemp || isnan(tempAtual)) snprintf(temp, sizeof(temp), "falha");
+  else snprintf(temp, sizeof(temp), "%.1f", tempAtual);
+  if (isnan(limite)) snprintf(lim, sizeof(lim), "--");
+  else snprintf(lim, sizeof(lim), "%.1f", limite);
+  if (fogaoLigado && !movimento) snprintf(mov, sizeof(mov), "nao %lus", tempoSemMovimento / 1000);
+  else snprintf(mov, sizeof(mov), "%s", movimento ? "SIM" : "nao");
+
+  Serial.printf("| %-10s | %4d  %4d  %+5d %-1s | %4d  %4d  %+5d %-1s | %-5s | %5s  %5s  | %-9s | %-8s |\n",
+                nomeNivel(c.nivel),
+                valorMQ6, baseMQ6, valorMQ6 - baseMQ6, nivelMQ6 == 2 ? "!" : (nivelMQ6 == 1 ? "*" : " "),
+                valorMQ2, baseMQ2, valorMQ2 - baseMQ2, nivelMQ2 == 2 ? "!" : (nivelMQ2 == 1 ? "*" : " "),
+                chama ? "SIM" : "nao",
+                temp, lim,
+                fogaoLigado ? "LIGADO" : "desligado",
+                mov);
+}
+
 String resumoLeituras() {
   char buf[240];
   char mov[40];
@@ -379,7 +427,9 @@ void setup() {
   pinMode(azul, OUTPUT);
   pinMode(ledChama, OUTPUT);
   digitalWrite(ledChama, LOW);
-  pinMode(pinoChamaDO, INPUT);
+  // Pull-up interno: se o fio do DO soltar ou tiver mau contato, o pino fica em HIGH
+  // ("sem chama") em vez de flutuar e cair em LOW, que seria lido como chama falsa.
+  pinMode(pinoChamaDO, INPUT_PULLUP);
   pinMode(pinoPIR, INPUT);
   pinMode(pinoBotao, INPUT_PULLUP);
   analogReadResolution(12);
@@ -408,9 +458,11 @@ void setup() {
   int leiturasT = 0;
   long soma2 = 0, soma6 = 0;
   int leiturasGas = 0;
+  int amostrasChama = 0, amostrasChamaAtiva = 0;  // diagnóstico do sensor de chama
   for (int tentativa = 0; tentativa < 15 && leiturasT < 5; tentativa++) {
-    cor(true, false, false);  delay(1000);
-    cor(false, false, false); delay(1000);
+    cor(true, false, false);  amostrasChamaAtiva += esperaContandoChama(1000);
+    cor(false, false, false); amostrasChamaAtiva += esperaContandoChama(1000);
+    amostrasChama += 200;     // 2 x 1000 ms, uma amostra a cada 10 ms
     float t = dht.readTemperature();
     int g2 = lerMQ(pinoMQ2);
     int g6 = lerMQ(pinoMQ6);
@@ -444,6 +496,13 @@ void setup() {
                 TEMPO_AUSENCIA_AVISO / 1000, TEMPO_AUSENCIA_ALERTA / 1000);
   if (baseMQ2 < 20) Serial.println("AVISO: leitura do MQ-2 muito baixa. Confira AO, divisor e VCC no VIN.");
   if (baseMQ6 < 20) Serial.println("AVISO: leitura do MQ-6 muito baixa. Confira AO, divisor e VCC no VIN.");
+  // Na calibração não há chama: se o sensor disparou, ele está vendo a luz do ambiente.
+  int pctChama = amostrasChama > 0 ? (amostrasChamaAtiva * 100) / amostrasChama : 0;
+  Serial.printf("Sensor de chama na calibracao: ativo em %d%% das amostras\n", pctChama);
+  if (pctChama > 0) {
+    Serial.println("AVISO: o sensor de chama disparou SEM chama. Gire o potenciometro do modulo");
+    Serial.println("       no sentido anti-horario ate o LED dele apagar e afaste-o de sol e lampadas.");
+  }
   Serial.println("Sistema ativo.");
 }
 
@@ -535,10 +594,10 @@ void loop() {
       else if (tempAlta && t < limite - 0.5) tempAlta = false;
     }
 
-    // Linha de status (legível, a cada 2 s) e linha CSV (a cada 1 s)
+    // Tabela legível (a cada 2 s) e linha CSV (a cada 1 s)
     Cenario c = avaliaCenario();
-    if (cicloDeDoisSegundos) Serial.printf("[%s] %s\n", nomeNivel(c.nivel), resumoLeituras().c_str());
-    imprimeLinhaCsv(c);
+    if (MOSTRAR_TABELA && cicloDeDoisSegundos) imprimeTabela(c);
+    if (MOSTRAR_CSV) imprimeLinhaCsv(c);
   }
 
   // ---- Avalia o cenário e anuncia quando ele muda ----
