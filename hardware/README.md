@@ -76,7 +76,7 @@ Papéis dos sensores:
 | Componente | Pino do componente | ESP32 |
 |---|---|---|
 | MQ-2 | AO (pelo divisor de tensão) | **D34** |
-| MQ-6 | AO (pelo divisor de tensão) | **D13** |
+| MQ-6 | AO (pelo divisor de tensão) | **D35** |
 | Sensor de chama | DO | **D15** |
 | PIR | OUT | **D14** |
 | Botão do fogão | um lado / outro lado | **D32** / GND |
@@ -103,7 +103,7 @@ Os sensores MQ são alimentados com 5 V, e a saída AO pode chegar a 5 V. Os pin
 ```
 AO do MQ ── 10k ──┬── 10k ── 10k ── GND
                   │
-            D34 (MQ-2) ou D13 (MQ-6)
+            D34 (MQ-2) ou D35 (MQ-6)
 ```
 
 Os dois resistores de baixo, em série, somam 20 kΩ. A tensão que chega à ESP32 fica em, no máximo, 5 V × 20/30 ≈ **3,3 V**.
@@ -112,8 +112,7 @@ Os dois resistores de baixo, em série, somam 20 kΩ. A tensão que chega à ESP
 
 ### Por que esses pinos
 
-- O **D34** (MQ-2) é do **ADC1**, que continua funcionando com o Wi-Fi ligado.
-- O **D13** (MQ-6) é do **ADC2**, que **para de ler quando o Wi-Fi está ligado**. Pela USB (Serial) funciona. Na etapa de Wi-Fi + MQTT, o MQ-6 precisa voltar para o **D35** (ADC1, livre).
+- **D34** (MQ-2) e **D35** (MQ-6) são do **ADC1**, que continua funcionando com o Wi-Fi ligado. Não ligue os MQ em pinos do **ADC2** (como D13, D4, D25, D26, D27): eles **param de ler quando o Wi-Fi liga**.
 - O **D15** (chama) é um pino de inicialização: se estiver em LOW no boot, a placa só deixa de imprimir as mensagens de boot, sem outro efeito.
 - Foram evitados **RX0/TX0** (usados pela comunicação USB) e **GPIO 0, 2 e 12** (usados na inicialização da placa).
 
@@ -241,7 +240,7 @@ ESP32 ──Wi-Fi──► Mosquitto (no PC) ──► coletor_mqtt.py ──►
 
 ### Configurar (uma vez)
 
-> **Antes de tudo, mova o MQ-6 para o D35.** Na montagem atual o MQ-6 está no **D13**, que é do **ADC2** e **para de ler quando o Wi-Fi liga**: com o `segredos.h` criado, o MQ-6 ficaria cego sem dar erro. Passe o fio do ponto do meio do divisor do MQ-6 para o **D35** e troque `pinoMQ6` para `35` em `src/main.cpp`. Só pela USB (sem `segredos.h`), o D13 funciona.
+> Os dois MQ ficam em pinos do **ADC1** (D34 e D35), que funcionam com o Wi-Fi ligado. Não mude o MQ-6 para um pino do ADC2 (como o D13): com o `segredos.h` criado, ele ficaria cego sem dar erro.
 
 1. **Instale o Mosquitto** no computador que roda o app web: [mosquitto.org/download](https://mosquitto.org/download/) (no Windows, o instalador `x64`).
    - No Windows, o instalador cria um **serviço** que ocupa a porta 1883 e só aceita conexões do próprio PC. Pare-o uma vez em um terminal **como administrador**: `net stop mosquitto` (ou em *Serviços → Mosquitto Broker → Parar*, e mude a inicialização para *Manual*).

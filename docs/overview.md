@@ -13,7 +13,7 @@ A ideia central: um sensor sozinho dá um **indício**; vários sensores juntos 
 | Componente | Função | Pino ESP32 |
 |---|---|---|
 | ESP32 NodeMCU (DevKit) | Microcontrolador | — |
-| MQ-6 | GLP (sensor principal), via divisor de tensão | D13 |
+| MQ-6 | GLP (sensor principal), via divisor de tensão | D35 |
 | MQ-2 | Gases em geral e fumaça, via divisor de tensão | D34 |
 | Sensor IR de chama | Chama perto do fogão | D15 |
 | DHT11 | Temperatura | D4 |

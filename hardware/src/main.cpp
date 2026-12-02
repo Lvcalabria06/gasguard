@@ -19,8 +19,8 @@ const int pinoPIR     = 14;   // D14 - OUT do sensor de movimento PIR (sem mudan
 const int pinoChamaDO = 15;   // D15 - DO do sensor de chama (antes D27)
 const int ledChama    = 5;    // D5  - LED que acende quando há chama (antes D26)
 const int pinoMQ2     = 34;   // D34 - AO do MQ-2, PASSANDO PELO DIVISOR (sem mudança)
-const int pinoMQ6     = 13;   // D13 - AO do MQ-6, PASSANDO PELO DIVISOR (antes D35)
-                              //       ATENÇÃO: D13 é ADC2 e deixa de ler quando o Wi-Fi estiver ligado
+const int pinoMQ6     = 35;   // D35 - AO do MQ-6, PASSANDO PELO DIVISOR (ADC1: funciona com o Wi-Fi ligado)
+                              //       Não use D13 nem outro pino do ADC2: eles param de ler com o Wi-Fi
 const int pinoBotao   = 32;   // D32 - botão do fogão, outro lado no GND
                               //       (antes D33, que agora é o vermelho do LED RGB)
 
