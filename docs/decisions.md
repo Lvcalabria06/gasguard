@@ -69,7 +69,7 @@ Identificadores em inglês (`useReadings`, `Reading`, `RiskLevel`). Os textos da
 
 ## D14. E-mail de alerta via Gmail SMTP
 
-O envio de e-mail **gratuito** para alertas críticos usa Gmail SMTP com senha de app (`GMAIL_USER` + `GMAIL_APP_PASSWORD`, via `nodemailer`). Depende de login/cadastro para saber o e-mail do usuário. O objetivo é demonstrar na apresentação: "aconteceu um caso crítico e o usuário recebeu um e-mail".
+O envio de e-mail **gratuito** para alertas críticos usa Gmail SMTP com senha de app (`GMAIL_USER` + `GMAIL_APP_PASSWORD`, via `nodemailer`). Depende de login/cadastro para saber o e-mail do usuário. O objetivo é demonstrar na apresentação: "aconteceu um caso crítico e o usuário recebeu um e-mail". Para a demonstração, `ALERT_TO_EMAIL` (opcional, separado por vírgula) fixa os destinatários no lugar dos usuários cadastrados.
 **Alternativa descartada:** Resend (API HTTP, plano grátis) — troca pedida para evitar conta/domínio de provedor externo; Gmail basta para a demo.
 
 ## D15. O web é organizado por camada, em 6 pastas

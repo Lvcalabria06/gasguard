@@ -22,3 +22,6 @@ hardware/include/segredos.h
 
 # Orca git worktrees
 .worktrees/
+
+# Configuração local do Claude Code
+.claude/

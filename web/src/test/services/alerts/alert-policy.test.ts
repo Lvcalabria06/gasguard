@@ -7,6 +7,7 @@ import type { Reading, RiskLevel } from "@/types";
 
 import {
   ALERT_THROTTLE_MS,
+  alertRecipients,
   alertSubject,
   alertText,
   canSendAlert,
@@ -52,6 +53,23 @@ describe("canSendAlert", () => {
     expect(canSendAlert(now - (ALERT_THROTTLE_MS - 1), now)).toBe(false);
     expect(canSendAlert(now - ALERT_THROTTLE_MS, now)).toBe(true);
     expect(ALERT_THROTTLE_MS).toBe(5 * 60 * 1000);
+  });
+});
+
+describe("alertRecipients", () => {
+  it("uses ALERT_TO_EMAIL when set, without reading the users", () => {
+    const registered = vi.fn(() => ["user@example.com"]);
+    expect(alertRecipients(" a@x.com, b@x.com ,", registered)).toEqual([
+      "a@x.com",
+      "b@x.com",
+    ]);
+    expect(registered).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the registered users when empty or unset", () => {
+    const registered = () => ["user@example.com"];
+    expect(alertRecipients(undefined, registered)).toEqual(["user@example.com"]);
+    expect(alertRecipients("  ", registered)).toEqual(["user@example.com"]);
   });
 });
 

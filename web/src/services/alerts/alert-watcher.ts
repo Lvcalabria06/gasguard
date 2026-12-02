@@ -5,6 +5,7 @@ import { watchReadings } from "@/services/report/report-service";
 import type { Reading, RiskLevel } from "@/types";
 
 import {
+  alertRecipients,
   alertSubject,
   alertText,
   canSendAlert,
@@ -71,7 +72,9 @@ export function startAlertWatcher(send: AlertSend = sendAlertEmail): () => void 
           previousLevel: from,
           reading,
           now: Date.now(),
-          users: listUserEmails().map((email) => ({ email })),
+          users: alertRecipients(process.env.ALERT_TO_EMAIL, listUserEmails).map(
+            (email) => ({ email }),
+          ),
           lastSent,
           user: gmailUser,
           pass: process.env.GMAIL_APP_PASSWORD || undefined,

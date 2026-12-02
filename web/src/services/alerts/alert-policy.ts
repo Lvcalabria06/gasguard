@@ -20,6 +20,18 @@ export function canSendAlert(
   return now - lastSentAt >= ALERT_THROTTLE_MS;
 }
 
+/** ALERT_TO_EMAIL (comma-separated) overrides the registered users as recipients. */
+export function alertRecipients(
+  override: string | undefined,
+  registered: () => string[],
+): string[] {
+  const fixed = (override ?? "")
+    .split(",")
+    .map((email) => email.trim())
+    .filter((email) => email.length > 0);
+  return fixed.length > 0 ? fixed : registered();
+}
+
 export function alertSubject(source: Reading["source"]): string {
   const title = "GasGuard: risco crítico";
   return source === "mock" ? `[SIMULAÇÃO] ${title}` : title;

@@ -23,6 +23,8 @@ mock-daily-report.js (simulador, para testes) ───────────�
 | [`hardware/`](hardware/) | Firmware da ESP32 (PlatformIO). Ligações e testes físicos no [README do hardware](hardware/README.md) |
 | [`web/`](web/) | App Next.js, mobile-first |
 | [`mock-daily-report.js`](mock-daily-report.js) | Simulador: gera leituras falsas no CSV, sem a placa |
+| [`hardware/mqtt/`](hardware/mqtt/) | Coletor MQTT (Python) e configuração do Mosquitto |
+| [`schematics/`](schematics/) | Diagramas do circuito |
 | [`docs/`](docs/) | Decisões, contrato do CSV, roadmap e planos |
 
 ## Como rodar
@@ -42,8 +44,11 @@ Cenários: `normal`, `gas_leak`, `gas_leak_flame`, `gas_leak_heat`, `smoke`, `un
 ```bash
 cd web
 npm install
+cp .env.example .env    # depois preencha o .env (veja abaixo)
 npm run dev
 ```
+
+No `web/.env`, preencha `BETTER_AUTH_SECRET` (32+ caracteres; o comando para gerar está no próprio arquivo). No primeiro acesso, crie uma conta em `/cadastro`.
 
 Abra `http://localhost:3000`, ou `http://<IP-do-computador>:3000` no celular, na mesma rede Wi-Fi.
 
@@ -57,6 +62,31 @@ python hardware/mqtt/coletor_mqtt.py             # grava o daily-report.csv
 A placa pode ficar em qualquer tomada; o app mostra os dados dela (sem o selo SIMULAÇÃO).
 
 **Com a placa, pela USB:** abra `gasguard.code-workspace` no VS Code, faça o Upload do firmware e abra o Monitor Serial do PlatformIO. Com o Monitor aberto, o filtro `hardware/monitor/filter_gasguard.py` grava o `daily-report.csv`. USB e Wi-Fi podem ficar ligados juntos, sem duplicar linhas. Não rode o simulador com a placa ao mesmo tempo.
+
+## Alertas por e-mail (opcional)
+
+Quando o nível **entra em Crítico**, o app envia um e-mail (no máximo 1 a cada 5 minutos por destinatário). Cada pessoa configura o próprio Gmail no `web/.env`, que **nunca vai para o Git**:
+
+1. Ative a verificação em duas etapas da conta Google e crie uma **senha de app** em myaccount.google.com → Segurança → Senhas de app.
+2. No `web/.env`:
+   ```bash
+   GMAIL_USER=seu-email@gmail.com
+   GMAIL_APP_PASSWORD="xxxx xxxx xxxx xxxx"
+   ALERT_FROM_EMAIL=GasGuard <seu-email@gmail.com>
+   ALERT_TO_EMAIL=seu-email@gmail.com   # opcional; vazio = todos os usuários cadastrados
+   ```
+3. Reinicie o `npm run dev`.
+
+Sem essas variáveis o app funciona normalmente, só não envia e-mail. Com o simulador, o assunto vem marcado `[SIMULAÇÃO]`.
+
+## Testes
+
+```bash
+node --test mock-daily-report.test.js                       # simulador (na raiz)
+python -m unittest discover -s hardware/monitor/tests       # filtro do Monitor Serial
+python -m unittest discover -s hardware/mqtt/tests          # coletor MQTT
+cd web && npm test && npm run lint && npm run build         # app web
+```
 
 ## Documentação
 
