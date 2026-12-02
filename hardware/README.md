@@ -76,15 +76,15 @@ Papéis dos sensores:
 | Componente | Pino do componente | ESP32 |
 |---|---|---|
 | MQ-2 | AO (pelo divisor de tensão) | **D34** |
-| MQ-6 | AO (pelo divisor de tensão) | **D35** |
-| Sensor de chama | DO | **D27** |
+| MQ-6 | AO (pelo divisor de tensão) | **D13** |
+| Sensor de chama | DO | **D15** |
 | PIR | OUT | **D14** |
-| Botão do fogão | um lado / outro lado | **D33** / GND |
-| DHT11 | OUT | **D13** |
-| LED de chama | + (com 220 Ω) | **D26** |
-| LED RGB | R / G / B (cada um com 220 Ω) | **D21 / D22 / D23** |
+| Botão do fogão | um lado / outro lado | **D32** / GND |
+| DHT11 | OUT | **D4** |
+| LED de chama | + (com 220 Ω) | **D5** |
+| LED RGB | R / G / B (cada um com 220 Ω) | **D33 / D25 / D26** |
 | LED RGB | comum (perna mais longa) | GND |
-| Buzzer | + | **D4** |
+| Buzzer | + | **D19** |
 
 **Alimentação:**
 
@@ -103,7 +103,7 @@ Os sensores MQ são alimentados com 5 V, e a saída AO pode chegar a 5 V. Os pin
 ```
 AO do MQ ── 10k ──┬── 10k ── 10k ── GND
                   │
-            D34 (MQ-2) ou D35 (MQ-6)
+            D34 (MQ-2) ou D13 (MQ-6)
 ```
 
 Os dois resistores de baixo, em série, somam 20 kΩ. A tensão que chega à ESP32 fica em, no máximo, 5 V × 20/30 ≈ **3,3 V**.
@@ -112,8 +112,10 @@ Os dois resistores de baixo, em série, somam 20 kΩ. A tensão que chega à ESP
 
 ### Por que esses pinos
 
-- **D34 e D35** são pinos do **ADC1**, que continuam funcionando com o Wi-Fi ligado (os do ADC2 não).
-- Foram evitados **RX0/TX0** (usados pela comunicação USB) e **GPIO 0, 2, 12 e 15** (usados na inicialização da placa).
+- O **D34** (MQ-2) é do **ADC1**, que continua funcionando com o Wi-Fi ligado.
+- O **D13** (MQ-6) é do **ADC2**, que **para de ler quando o Wi-Fi está ligado**. Pela USB (Serial) funciona. Na etapa de Wi-Fi + MQTT, o MQ-6 precisa voltar para o **D35** (ADC1, livre).
+- O **D15** (chama) é um pino de inicialização: se estiver em LOW no boot, a placa só deixa de imprimir as mensagens de boot, sem outro efeito.
+- Foram evitados **RX0/TX0** (usados pela comunicação USB) e **GPIO 0, 2 e 12** (usados na inicialização da placa).
 
 ---
 
@@ -176,7 +178,7 @@ Quando o cenário muda, o Monitor Serial mostra um bloco em destaque:
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 ```
 
-Ao voltar ao normal, ele informa quanto tempo durou a situação. A cada 2 segundos também aparece uma linha de status, e eventos isolados aparecem com o prefixo `[evento]`.
+Ao voltar ao normal, ele informa quanto tempo durou a situação. A cada 2 segundos também aparece uma linha da tabela de leituras (`MOSTRAR_TABELA`), e eventos isolados aparecem com o prefixo `[evento]`. A linha `CSV,...` de cada segundo (`MOSTRAR_CSV`) precisa ficar em `true`: é dela que o app web depende.
 
 ### Gravação do `daily-report.csv`
 
@@ -238,6 +240,8 @@ ESP32 ──Wi-Fi──► Mosquitto (no PC) ──► coletor_mqtt.py ──►
 - **Sem o arquivo `include/segredos.h`, o firmware compila sem Wi-Fi/MQTT** e funciona só pela USB (o build mostra um aviso).
 
 ### Configurar (uma vez)
+
+> **Antes de tudo, mova o MQ-6 para o D35.** Na montagem atual o MQ-6 está no **D13**, que é do **ADC2** e **para de ler quando o Wi-Fi liga**: com o `segredos.h` criado, o MQ-6 ficaria cego sem dar erro. Passe o fio do ponto do meio do divisor do MQ-6 para o **D35** e troque `pinoMQ6` para `35` em `src/main.cpp`. Só pela USB (sem `segredos.h`), o D13 funciona.
 
 1. **Instale o Mosquitto** no computador que roda o app web: [mosquitto.org/download](https://mosquitto.org/download/) (no Windows, o instalador `x64`).
    - No Windows, o instalador cria um **serviço** que ocupa a porta 1883 e só aceita conexões do próprio PC. Pare-o uma vez em um terminal **como administrador**: `net stop mosquitto` (ou em *Serviços → Mosquitto Broker → Parar*, e mude a inicialização para *Manual*).
@@ -331,7 +335,8 @@ Os limites dos MQ são **experimentais**, calibrados na maquete. Eles não corre
 |---|---|
 | `could not open port 'COM..'` | Placa desconectada, porta errada ou Monitor aberto em outro programa |
 | Upload trava em `Connecting...` | Segure o botão **BOOT** da ESP32 durante a conexão |
-| `falha na temperatura` o tempo todo | Fio do DHT11 fora do D13, ou alimentação fraca |
+| `falha na temperatura` o tempo todo | Fio do DHT11 fora do D4, ou alimentação fraca |
+| Chama detectada sem chama | O módulo vê infravermelho do ambiente (sol, lâmpada, lanterna do celular). Se o LED do módulo acende, gire o potenciômetro no sentido anti-horário até ele apagar e afaste o sensor da luz. Se o LED do módulo fica apagado, confira o fio do DO no D15. A calibração mostra `Sensor de chama na calibracao: ativo em X%` e avisa quando ele dispara sem chama |
 | Leitura de um MQ perto de 0 | AO, divisor ou VCC fora do lugar (VCC deve ir no **VIN**) |
 | Leitura de um MQ travada perto de 4095 | AO ligado direto na ESP32, sem divisor. **Desligue e corrija** |
 | PIR detecta movimento sozinho | Sensibilidade alta, sensor vendo a sala, ou calor dos MQ. Ajuste os potenciômetros para o mínimo e afaste-o dos MQ |

@@ -13,15 +13,15 @@ A ideia central: um sensor sozinho dá um **indício**; vários sensores juntos 
 | Componente | Função | Pino ESP32 |
 |---|---|---|
 | ESP32 NodeMCU (DevKit) | Microcontrolador | — |
-| MQ-6 | GLP (sensor principal), via divisor de tensão | D35 |
+| MQ-6 | GLP (sensor principal), via divisor de tensão | D13 |
 | MQ-2 | Gases em geral e fumaça, via divisor de tensão | D34 |
-| Sensor IR de chama | Chama perto do fogão | D27 |
-| DHT11 | Temperatura | D13 |
+| Sensor IR de chama | Chama perto do fogão | D15 |
+| DHT11 | Temperatura | D4 |
 | PIR | Movimento (supervisão do fogão) | D14 |
-| Botão | Simula o fogão ligado/desligado | D33 |
-| LED RGB | Nível de risco | D21 / D22 / D23 |
-| LED de chama | Acende quando há chama | D26 |
-| Buzzer | Alarme sonoro | D4 |
+| Botão | Simula o fogão ligado/desligado | D32 |
+| LED RGB | Nível de risco | D33 / D25 / D26 |
+| LED de chama | Acende quando há chama | D5 |
+| Buzzer | Alarme sonoro | D19 |
 
 Detalhes de ligação, alimentação e testes físicos: [`hardware/README.md`](../hardware/README.md).
 
