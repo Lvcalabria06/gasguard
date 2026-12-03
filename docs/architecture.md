@@ -144,6 +144,7 @@ gasguard/
 │   ├── scenarios.md             # os 18 cenários do firmware
 │   ├── decisions.md             # decisões e motivos
 │   ├── roadmap.md               # próximas etapas
+│   ├── img/                     # imagens do README (print do dashboard)
 │   └── superpowers/
 │       ├── specs/               # specs de design
 │       └── plans/               # planos de implementação

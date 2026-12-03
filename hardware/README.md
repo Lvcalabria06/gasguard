@@ -270,8 +270,10 @@ cd web && npm run dev
 Ligue a placa em qualquer tomada ou carregador USB. Depois do aquecimento, o coletor mostra `[coletor] placa online` e o dashboard começa a receber as leituras. Na primeira vez, o Windows pergunta se libera o Mosquitto no firewall: **permita em redes privadas**. Se ele não perguntar, libere a porta 1883 (como administrador):
 
 ```bash
-netsh advfirewall firewall add rule name="Mosquitto 1883" dir=in action=allow protocol=TCP localport=1883
+netsh advfirewall firewall add rule name="Mosquitto 1883" dir=in action=allow protocol=TCP localport=1883 profile=private
 ```
+
+A regra vale só em redes **privadas**: confira se a rede do PC está como *Privada* (Configurações → Rede e Internet → propriedades da rede).
 
 Com o Monitor Serial aberto, aparecem mensagens `[rede] ...`: `Wi-Fi conectado, IP da placa: ...` e `MQTT conectado em ...`.
 
