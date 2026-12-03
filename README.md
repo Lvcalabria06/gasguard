@@ -16,6 +16,8 @@ mock-daily-report.js (simulador, para testes) ───────────�
 - O app web lê o arquivo e atualiza a tela ao vivo.
 - Detalhes em [`docs/architecture.md`](docs/architecture.md).
 
+![Dashboard do GasGuard: cartão de risco em Alerta, métricas dos sensores, gráfico dos últimos 10 min e eventos do dia](docs/img/dashboard.png)
+
 ## Estrutura
 
 | Pasta/arquivo | O que é |
@@ -27,9 +29,11 @@ mock-daily-report.js (simulador, para testes) ───────────�
 | [`schematics/`](schematics/) | Diagramas do circuito |
 | [`docs/`](docs/) | Decisões, contrato do CSV, roadmap e planos |
 
+Na estrutura pedida pela disciplina, o app web (`web/`) corresponde a `/applications` e o firmware (`hardware/`) a `/esp32-esp8266`.
+
 ## Como rodar
 
-Pré-requisitos: **Node ≥ 22.12** (recomendado: Node 24 LTS) e VS Code com a extensão **PlatformIO IDE** (só para o firmware).
+Pré-requisitos: **Node ≥ 22.12** (recomendado: Node 24 LTS) e VS Code com a extensão **PlatformIO IDE** (só para o firmware). Para o Wi-Fi + MQTT: **Python 3.9+** e **Mosquitto** (instalação no [README do hardware](hardware/README.md#wi-fi--mqtt-sem-cabo-de-dados)).
 
 **Sem a placa (simulador):**
 
@@ -59,6 +63,8 @@ mosquitto -c hardware/mqtt/mosquitto.conf -v     # broker
 python hardware/mqtt/coletor_mqtt.py             # grava o daily-report.csv
 ```
 
+No Windows, o instalador não põe o Mosquitto no PATH; use o caminho completo: `"C:\Program Files\mosquitto\mosquitto.exe" -c hardware\mqtt\mosquitto.conf -v`.
+
 A placa pode ficar em qualquer tomada; o app mostra os dados dela (sem o selo SIMULAÇÃO).
 
 **Com a placa, pela USB:** abra `gasguard.code-workspace` no VS Code, faça o Upload do firmware e abra o Monitor Serial do PlatformIO. Com o Monitor aberto, o filtro `hardware/monitor/filter_gasguard.py` grava o `daily-report.csv`. USB e Wi-Fi podem ficar ligados juntos, sem duplicar linhas. Não rode o simulador com a placa ao mesmo tempo.
@@ -84,9 +90,13 @@ Sem essas variáveis o app funciona normalmente, só não envia e-mail. Com o si
 ```bash
 node --test mock-daily-report.test.js                       # simulador (na raiz)
 python -m unittest discover -s hardware/monitor/tests       # filtro do Monitor Serial
-python -m unittest discover -s hardware/mqtt/tests          # coletor MQTT
+python -m unittest discover -s hardware/mqtt/tests          # coletor MQTT (o teste ponta a ponta precisa do mosquitto no PATH)
 cd web && npm test && npm run lint && npm run build         # app web
 ```
+
+## Equipe
+
+Bernardo Heuer, Lucas Calabria, João Pedro Albuquerque, Maria Júlia Dantas e Maria Luíza Dantas — Sistemas Embarcados, CESAR School 2026.
 
 ## Documentação
 
