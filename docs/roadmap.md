@@ -23,7 +23,8 @@ Contrato: [csv-contract.md → Lado do hardware](csv-contract.md#lado-do-hardwar
 - [x] Imprimir a linha `CSV,...` (16 campos) a cada ciclo.
 - [x] `hardware/monitor/filter_gasguard.py` com buffer de linhas, validação, rotação diária e append (testes em `hardware/monitor/tests/`).
 - [x] `monitor_filters = default, gasguard` no `platformio.ini`.
-- [ ] Compilar e testar na placa: o CSV ganha 1 linha por segundo, e o ruído na USB não quebra o arquivo. (Sem a placa, o filtro foi testado com uma "placa falsa" que imita a Serial; o firmware ainda não foi compilado.)
+- [x] Compilar o firmware com a linha `CSV,...` (feito na [Etapa 6](#etapa-6-wi-fi--mqtt-branch-featmqtt), no núcleo arduino-esp32 2.0.17). Antes disso, o filtro foi testado com uma "placa falsa" que imita a Serial.
+- [ ] Testar na placa: o CSV ganha 1 linha por segundo pela USB, e o ruído na USB não quebra o arquivo.
 
 ## Etapa 3: Web, pipeline em tempo real
 
